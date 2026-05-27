@@ -1,0 +1,155 @@
+static_resources:
+
+  listeners:
+    - name: main
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8080 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress
+                codec_type: AUTO   # accepts HTTP/1.1 (curl) and HTTP/2 (gRPC client)
+
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: services
+                      domains: ["*"]
+                      routes:
+
+                        # ── Auth routes: public, no token needed ──────────────
+                        - match: { prefix: "/v1/auth" }
+                          route: { cluster: auth_grpc }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+
+                        - match: { prefix: "/auth.v1.AuthService" }
+                          route: { cluster: auth_grpc }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+
+                        # ── User routes: token required ───────────────────────
+                        - match: { prefix: "/v1/users" }
+                          route: { cluster: user_grpc }
+
+                        - match: { prefix: "/v1/admin/users" }
+                          route: { cluster: user_grpc }
+
+                        - match: { prefix: "/user.v1.UserService" }
+                          route: { cluster: user_grpc }
+
+                        # ── Protected routes: token required ──────────────────
+                        - match: { prefix: "/v1/hello" }
+                          route: { cluster: hello_grpc }
+
+                        - match: { prefix: "/hello.v1.HelloService" }
+                          route: { cluster: hello_grpc }
+
+                http_filters:
+
+                  # ── 1. grpc_json_transcoder ───────────────────────────────
+                  - name: envoy.filters.http.grpc_json_transcoder
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
+                      proto_descriptor: "/etc/envoy/combined.pb"
+                      services:
+                        - auth.v1.AuthService
+                        - user.v1.UserService
+                        - hello.v1.HelloService
+                      convert_grpc_status: true
+                      print_options:
+                        add_whitespace: true
+                        preserve_proto_field_names: true
+
+                  # ── 2. ext_authz ──────────────────────────────────────────
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      http_service:
+                        server_uri:
+                          uri: http://auth-checker:8081
+                          cluster: auth_http
+                          timeout: 2s
+                        path_prefix: /validate
+                        authorization_response:
+                          allowed_upstream_headers:
+                            patterns:
+                              - exact: x-user-id
+                              - exact: x-user-email
+                              - exact: x-user-role
+                      failure_mode_allow: false
+
+                  # ── 3. router ─────────────────────────────────────────────
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: auth_grpc
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options: {}
+      load_assignment:
+        cluster_name: auth_grpc
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: auth-checker, port_value: 50051 }
+
+    - name: auth_http
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: auth_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: auth-checker, port_value: 8081 }
+
+    - name: user_grpc
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options: {}
+      load_assignment:
+        cluster_name: user_grpc
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: user-service, port_value: 50052 }
+
+    - name: hello_grpc
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options: {}
+      load_assignment:
+        cluster_name: hello_grpc
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: hello-service, port_value: 9090 }
+
+admin:
+  address:
+    socket_address: { address: 0.0.0.0, port_value: 9901 }

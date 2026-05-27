@@ -1,0 +1,157 @@
+syntax = "proto3";
+
+package payment.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "common/v1/types.proto";
+
+option go_package = "payment-service/gen/payment/v1;paymentv1";
+
+// ================================================================
+// PAYMENT SERVICE
+// ================================================================
+
+service PaymentService {
+
+  // ---- Escrow flow ----
+  rpc InitiateEscrow(InitiateEscrowRequest)   returns (InitiateEscrowResponse);
+  rpc CaptureEscrow(CaptureEscrowRequest)     returns (CaptureEscrowResponse);
+  rpc ReleaseEscrow(ReleaseEscrowRequest)     returns (ReleaseEscrowResponse);
+  rpc RefundTransaction(RefundTransactionRequest) returns (RefundTransactionResponse);
+
+  // ---- Payment methods ----
+  rpc AddPaymentMethod(AddPaymentMethodRequest)       returns (AddPaymentMethodResponse);
+  rpc ListPaymentMethods(ListPaymentMethodsRequest)   returns (ListPaymentMethodsResponse);
+  rpc RemovePaymentMethod(RemovePaymentMethodRequest) returns (google.protobuf.Empty);
+
+  // ---- Transaction history ----
+  rpc GetTransaction(GetTransactionRequest)       returns (GetTransactionResponse);
+  rpc ListTransactions(ListTransactionsRequest)   returns (ListTransactionsResponse);
+}
+
+// ================================================================
+// ENUMS
+// ================================================================
+
+enum TransactionType {
+  TRANSACTION_TYPE_UNSPECIFIED    = 0;
+  TRANSACTION_TYPE_ESCROW_HOLD    = 1;
+  TRANSACTION_TYPE_ESCROW_CAPTURE = 2;
+  TRANSACTION_TYPE_ESCROW_RELEASE = 3;
+  TRANSACTION_TYPE_PAYOUT         = 4;
+  TRANSACTION_TYPE_REFUND         = 5;
+  TRANSACTION_TYPE_PLATFORM_FEE   = 6;
+}
+
+enum TransactionStatus {
+  TRANSACTION_STATUS_UNSPECIFIED = 0;
+  TRANSACTION_STATUS_PENDING     = 1;
+  TRANSACTION_STATUS_PROCESSING  = 2;
+  TRANSACTION_STATUS_COMPLETED   = 3;
+  TRANSACTION_STATUS_FAILED      = 4;
+  TRANSACTION_STATUS_CANCELLED   = 5;
+}
+
+enum PaymentProvider {
+  PAYMENT_PROVIDER_UNSPECIFIED    = 0;
+  PAYMENT_PROVIDER_STRIPE         = 1;
+  PAYMENT_PROVIDER_PAYPAL         = 2;
+  PAYMENT_PROVIDER_BANK_TRANSFER  = 3;
+}
+
+// ================================================================
+// DOMAIN MESSAGES
+// ================================================================
+
+message Transaction {
+  string                    id               = 1;
+  string                    auction_id       = 2;
+  string                    user_id          = 3;
+  TransactionType           type             = 4;
+  TransactionStatus         status           = 5;
+  common.v1.Money           amount           = 6;
+  common.v1.Money           platform_fee     = 7;
+  string                    payment_method_id = 8;
+  string                    external_ref     = 9;   // Stripe / PayPal tx ID
+  string                    parent_tx_id     = 10;  // escrow hold that this captures
+  string                    failure_reason   = 11;
+  string                    idempotency_key  = 12;
+  google.protobuf.Timestamp created_at       = 13;
+  google.protobuf.Timestamp completed_at     = 14;
+}
+
+message PaymentMethod {
+  string           id           = 1;
+  string           user_id      = 2;
+  PaymentProvider  provider     = 3;
+  string           provider_ref = 4;
+  string           type         = 5;  // "card", "bank_account"
+  string           last_four    = 6;
+  string           brand        = 7;  // "visa", "mastercard"
+  int32            exp_month    = 8;
+  int32            exp_year     = 9;
+  bool             is_default   = 10;
+  bool             active       = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+// ================================================================
+// REQUESTS & RESPONSES
+// ================================================================
+
+message InitiateEscrowRequest {
+  string          auction_id        = 1;
+  string          buyer_id          = 2;
+  common.v1.Money amount            = 3;
+  string          payment_method_id = 4;
+  string          idempotency_key   = 5;
+}
+message InitiateEscrowResponse { Transaction transaction = 1; }
+
+message CaptureEscrowRequest {
+  string escrow_tx_id     = 1;
+  string idempotency_key  = 2;
+}
+message CaptureEscrowResponse { Transaction transaction = 1; }
+
+message ReleaseEscrowRequest {
+  string escrow_tx_id    = 1;
+  string reason          = 2;
+  string idempotency_key = 3;
+}
+message ReleaseEscrowResponse { Transaction transaction = 1; }
+
+message RefundTransactionRequest {
+  string          transaction_id  = 1;
+  common.v1.Money amount          = 2;  // partial refund if less than original
+  string          reason          = 3;
+  string          idempotency_key = 4;
+}
+message RefundTransactionResponse { Transaction transaction = 1; }
+
+message AddPaymentMethodRequest {
+  string          user_id      = 1;
+  PaymentProvider provider     = 2;
+  string          provider_ref = 3;  // Stripe payment method token
+  bool            set_default  = 4;
+}
+message AddPaymentMethodResponse { PaymentMethod payment_method = 1; }
+
+message ListPaymentMethodsRequest  { string user_id = 1; }
+message ListPaymentMethodsResponse { repeated PaymentMethod payment_methods = 1; }
+
+message RemovePaymentMethodRequest { string user_id = 1; string payment_method_id = 2; }
+
+message GetTransactionRequest  { string transaction_id = 1; }
+message GetTransactionResponse { Transaction transaction = 1; }
+
+message ListTransactionsRequest {
+  string                    user_id    = 1;
+  string                    auction_id = 2;  // optional filter
+  common.v1.PaginationRequest pagination = 3;
+}
+message ListTransactionsResponse {
+  repeated Transaction        transactions = 1;
+  common.v1.PaginationResponse pagination  = 2;
+}

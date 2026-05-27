@@ -1,0 +1,607 @@
+syntax = "proto3";
+
+package auction.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "auction-service/gen/auction/v1;auctionv1";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "common/v1/types.proto";
+
+
+// ================================================================
+// AUCTION SERVICE — all RPCs
+// ================================================================
+
+service AuctionService {
+
+  // ---- Lifecycle mutations ----
+  rpc CreateAuction(CreateAuctionRequest)       returns (CreateAuctionResponse);
+  rpc UpdateAuction(UpdateAuctionRequest)       returns (UpdateAuctionResponse);
+  rpc PublishAuction(PublishAuctionRequest)      returns (PublishAuctionResponse);
+  rpc StartAuction(StartAuctionRequest)         returns (StartAuctionResponse);
+  rpc ExtendAuction(ExtendAuctionRequest)       returns (ExtendAuctionResponse);
+  rpc CloseAuction(CloseAuctionRequest)         returns (CloseAuctionResponse);
+  rpc CancelAuction(CancelAuctionRequest)       returns (CancelAuctionResponse);
+
+  // ---- Read APIs ----
+  rpc GetAuction(GetAuctionRequest)             returns (GetAuctionResponse);
+  rpc GetAuctionSummary(GetAuctionSummaryRequest) returns (GetAuctionSummaryResponse);
+  rpc ListAuctions(ListAuctionsRequest)         returns (ListAuctionsResponse);
+  rpc ListAuctionsBySeller(ListAuctionsBySellerRequest) returns (ListAuctionsBySellerResponse);
+  rpc ListEndingSoon(ListEndingSoonRequest)      returns (ListEndingSoonResponse);
+  rpc ListRecentlyClosed(ListRecentlyClosedRequest) returns (ListRecentlyClosedResponse);
+  rpc BatchGetAuctions(BatchGetAuctionsRequest) returns (BatchGetAuctionsResponse);
+
+  // ---- Item management ----
+  rpc AddItem(AddItemRequest)                   returns (AddItemResponse);
+  rpc UpdateItem(UpdateItemRequest)             returns (UpdateItemResponse);
+  rpc AddItemImages(AddItemImagesRequest)       returns (AddItemImagesResponse);
+  rpc RemoveItemImage(RemoveItemImageRequest)   returns (google.protobuf.Empty);
+  rpc ReorderItemImages(ReorderItemImagesRequest) returns (ReorderItemImagesResponse);
+
+  // ---- Category APIs ----
+  rpc ListCategories(ListCategoriesRequest)     returns (ListCategoriesResponse);
+  rpc GetCategory(GetCategoryRequest)           returns (GetCategoryResponse);
+  rpc GetCategoryPath(GetCategoryPathRequest)   returns (GetCategoryPathResponse);
+
+  // ---- Admin / moderation ----
+  rpc FlagAuction(FlagAuctionRequest)           returns (FlagAuctionResponse);
+  rpc ListFlaggedAuctions(ListFlaggedAuctionsRequest) returns (ListFlaggedAuctionsResponse);
+  rpc ForceCloseAuction(ForceCloseAuctionRequest) returns (ForceCloseAuctionResponse);
+  rpc RemoveAuction(RemoveAuctionRequest)       returns (google.protobuf.Empty);
+
+  // ---- Internal APIs (called by other services) ----
+  rpc UpdateBidCount(UpdateBidCountRequest)     returns (UpdateBidCountResponse);
+  rpc SetWinner(SetWinnerRequest)               returns (SetWinnerResponse);
+
+  // ---- Streaming ----
+  rpc WatchAuction(WatchAuctionRequest)         returns (stream AuctionEvent);
+}
+
+
+// ================================================================
+// ENUMS
+// ================================================================
+
+enum AuctionType {
+  AUCTION_TYPE_UNSPECIFIED = 0;
+  AUCTION_TYPE_ENGLISH     = 1;
+  AUCTION_TYPE_DUTCH       = 2;
+  AUCTION_TYPE_SEALED      = 3;
+  AUCTION_TYPE_VICKREY     = 4;
+}
+
+enum AuctionStatus {
+  AUCTION_STATUS_UNSPECIFIED = 0;
+  AUCTION_STATUS_DRAFT       = 1;
+  AUCTION_STATUS_SCHEDULED   = 2;
+  AUCTION_STATUS_ACTIVE      = 3;
+  AUCTION_STATUS_CLOSING     = 4;
+  AUCTION_STATUS_CLOSED      = 5;
+  AUCTION_STATUS_CANCELLED   = 6;
+}
+
+enum ItemCondition {
+  ITEM_CONDITION_UNSPECIFIED = 0;
+  ITEM_CONDITION_NEW         = 1;
+  ITEM_CONDITION_LIKE_NEW    = 2;
+  ITEM_CONDITION_GOOD        = 3;
+  ITEM_CONDITION_FAIR        = 4;
+  ITEM_CONDITION_POOR        = 5;
+}
+
+
+// ================================================================
+// DOMAIN MESSAGES — maps to DB tables
+// ================================================================
+
+// Maps to: auctions table + joined item data
+message Auction {
+  string id                             = 1;
+  string item_id                        = 2;
+  string seller_id                      = 3;
+
+  // Type & status
+  AuctionType type                      = 4;
+  AuctionStatus status                  = 5;
+
+  // Pricing
+  common.v1.Money starting_price        = 6;
+  common.v1.Money reserve_price         = 7;
+  common.v1.Money bid_increment         = 8;
+  common.v1.Money current_price         = 9;   // denormalized from bidding events
+  int32 bid_count                       = 10;
+
+  // Timing
+  google.protobuf.Timestamp start_time  = 11;
+  google.protobuf.Timestamp end_time    = 12;
+  google.protobuf.Timestamp original_end_time = 13;
+  google.protobuf.Duration snipe_extension    = 14;
+
+  // Outcome
+  string winner_id                      = 15;
+  common.v1.Money final_price           = 16;
+  bool reserve_met                      = 17;
+
+  // Search & display
+  repeated string tags                  = 18;
+  string cancelled_reason               = 19;
+
+  // Nested item (loaded via join)
+  Item item                             = 20;
+
+  // Audit
+  common.v1.AuditMetadata audit         = 21;
+}
+
+// Maps to: items table
+message Item {
+  string id                             = 1;
+  string seller_id                      = 2;
+  string title                          = 3;
+  string description                    = 4;
+  string category_id                    = 5;
+  ItemCondition condition               = 6;
+  map<string, string> metadata          = 7;   // flexible attributes per category
+  repeated ItemImage images             = 8;   // loaded via join to item_images
+  google.protobuf.Timestamp created_at  = 9;
+  google.protobuf.Timestamp updated_at  = 10;
+}
+
+// Maps to: item_images table
+message ItemImage {
+  string id                             = 1;
+  string item_id                        = 2;
+  string url                            = 3;
+  int32 sort_order                      = 4;
+  string alt_text                       = 5;
+}
+
+// Maps to: categories table
+message Category {
+  string id                             = 1;
+  string name                           = 2;
+  string slug                           = 3;
+  string parent_id                      = 4;
+  string path                           = 5;   // e.g. "electronics.phones.iphone"
+  int32 depth                           = 6;
+  int32 sort_order                      = 7;
+  bool active                           = 8;
+  repeated Category children            = 9;   // populated when loading tree
+}
+
+// Lightweight auction for lists and batch lookups
+message AuctionSummary {
+  string id                             = 1;
+  string title                          = 2;   // from item
+  string thumbnail_url                  = 3;   // first image
+  common.v1.Money current_price         = 4;
+  int32 bid_count                       = 5;
+  google.protobuf.Timestamp end_time    = 6;
+  AuctionStatus status                  = 7;
+  AuctionType type                      = 8;
+}
+
+
+// ================================================================
+// LIFECYCLE MUTATIONS — requests & responses
+// ================================================================
+
+// CreateAuction: creates item + auction in draft
+message CreateAuctionRequest {
+  // Item fields
+  string title          = 1  [(buf.validate.field).string = {min_len: 3, max_len: 200}];
+  string description    = 2  [(buf.validate.field).string.max_len = 10000];
+  string category_id    = 3  [(buf.validate.field).string.uuid = true];
+  ItemCondition condition = 4 [(buf.validate.field).enum.defined_only = true];
+  map<string, string> item_metadata = 5;
+  repeated string image_urls = 6 [(buf.validate.field).repeated = {min_items: 1, max_items: 20}];
+
+  // Auction fields
+  AuctionType type                      = 7  [(buf.validate.field).enum.defined_only = true];
+  common.v1.Money starting_price        = 8  [(buf.validate.field).required = true];
+  common.v1.Money reserve_price         = 9;
+  common.v1.Money bid_increment         = 10 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp start_time  = 11 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time    = 12 [(buf.validate.field).required = true];
+  google.protobuf.Duration snipe_extension = 13;
+  repeated string tags                  = 14;
+}
+
+message CreateAuctionResponse {
+  Auction auction = 1;
+}
+
+// UpdateAuction: partial update via field mask (draft only)
+message UpdateAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.FieldMask update_mask = 2 [(buf.validate.field).required = true];
+
+  // Updatable fields
+  string title                          = 3;
+  string description                    = 4;
+  string category_id                    = 5;
+  ItemCondition condition               = 6;
+  common.v1.Money starting_price        = 7;
+  common.v1.Money reserve_price         = 8;
+  common.v1.Money bid_increment         = 9;
+  google.protobuf.Timestamp start_time  = 10;
+  google.protobuf.Timestamp end_time    = 11;
+  google.protobuf.Duration snipe_extension = 12;
+  repeated string tags                  = 13;
+}
+
+message UpdateAuctionResponse {
+  Auction auction = 1;
+}
+
+// PublishAuction: draft → scheduled/active
+message PublishAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message PublishAuctionResponse {
+  Auction auction = 1;
+}
+
+// StartAuction: scheduled → active (called by internal scheduler)
+message StartAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message StartAuctionResponse {
+  Auction auction = 1;
+}
+
+// ExtendAuction: anti-snipe, extends end_time
+message ExtendAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp new_end_time = 2 [(buf.validate.field).required = true];
+  string triggered_by_bid_id = 3;  // the bid that caused the extension
+}
+
+message ExtendAuctionResponse {
+  Auction auction = 1;
+  google.protobuf.Timestamp previous_end_time = 2;
+}
+
+// CloseAuction: active → closing → closed (called by internal scheduler)
+message CloseAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CloseAuctionResponse {
+  Auction auction = 1;
+  bool reserve_met = 2;
+  string winner_id = 3;
+  common.v1.Money final_price = 4;
+}
+
+// CancelAuction: any pre-closed state → cancelled
+message CancelAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {min_len: 1, max_len: 500}];
+}
+
+message CancelAuctionResponse {
+  Auction auction = 1;
+}
+
+
+// ================================================================
+// READ APIs — requests & responses
+// ================================================================
+
+message GetAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetAuctionResponse {
+  Auction auction = 1;
+}
+
+message GetAuctionSummaryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetAuctionSummaryResponse {
+  AuctionSummary summary = 1;
+}
+
+message ListAuctionsRequest {
+  repeated AuctionStatus statuses       = 1;
+  string category_id                    = 2;   // filter by category
+  string query                          = 3;   // full-text search
+  common.v1.Money min_price             = 4;
+  common.v1.Money max_price             = 5;
+  common.v1.TimeRange time_range        = 6;
+  repeated string tags                  = 7;
+  repeated AuctionType types            = 8;
+  string order_by                       = 9;   // "end_time asc", "current_price desc", "bid_count desc"
+  common.v1.PaginationRequest pagination = 10;
+}
+
+message ListAuctionsResponse {
+  repeated AuctionSummary auctions      = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message ListAuctionsBySellerRequest {
+  string seller_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated AuctionStatus statuses       = 2;
+  common.v1.PaginationRequest pagination = 3;
+}
+
+message ListAuctionsBySellerResponse {
+  repeated AuctionSummary auctions      = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message ListEndingSoonRequest {
+  int32 within_minutes = 1 [(buf.validate.field).int32 = {gte: 1, lte: 1440}]; // max 24 hours
+  common.v1.PaginationRequest pagination = 2;
+}
+
+message ListEndingSoonResponse {
+  repeated AuctionSummary auctions      = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message ListRecentlyClosedRequest {
+  int32 within_hours = 1 [(buf.validate.field).int32 = {gte: 1, lte: 168}]; // max 7 days
+  common.v1.PaginationRequest pagination = 2;
+}
+
+message ListRecentlyClosedResponse {
+  repeated AuctionSummary auctions      = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message BatchGetAuctionsRequest {
+  repeated string ids = 1 [(buf.validate.field).repeated = {min_items: 1, max_items: 50}];
+}
+
+message BatchGetAuctionsResponse {
+  repeated Auction auctions = 1;
+  // IDs that were not found
+  repeated string missing_ids = 2;
+}
+
+
+// ================================================================
+// ITEM MANAGEMENT — requests & responses
+// ================================================================
+
+message AddItemRequest {
+  string title          = 1 [(buf.validate.field).string = {min_len: 3, max_len: 200}];
+  string description    = 2 [(buf.validate.field).string.max_len = 10000];
+  string category_id    = 3 [(buf.validate.field).string.uuid = true];
+  ItemCondition condition = 4 [(buf.validate.field).enum.defined_only = true];
+  map<string, string> metadata = 5;
+}
+
+message AddItemResponse {
+  Item item = 1;
+}
+
+message UpdateItemRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.FieldMask update_mask = 2;
+  string title          = 3;
+  string description    = 4;
+  string category_id    = 5;
+  ItemCondition condition = 6;
+  map<string, string> metadata = 7;
+}
+
+message UpdateItemResponse {
+  Item item = 1;
+}
+
+message AddItemImagesRequest {
+  string item_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated ItemImageInput images = 2 [(buf.validate.field).repeated = {min_items: 1, max_items: 20}];
+}
+
+message ItemImageInput {
+  string url      = 1 [(buf.validate.field).string.min_len = 1];
+  int32 sort_order = 2;
+  string alt_text  = 3;
+}
+
+message AddItemImagesResponse {
+  repeated ItemImage images = 1;
+}
+
+message RemoveItemImageRequest {
+  string image_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ReorderItemImagesRequest {
+  string item_id = 1 [(buf.validate.field).string.uuid = true];
+  // Ordered list of image IDs in desired order
+  repeated string image_ids = 2 [(buf.validate.field).repeated.min_items = 1];
+}
+
+message ReorderItemImagesResponse {
+  repeated ItemImage images = 1;
+}
+
+
+// ================================================================
+// CATEGORY APIs — requests & responses
+// ================================================================
+
+message ListCategoriesRequest {
+  string parent_id = 1;   // empty = root categories
+  bool include_children = 2;  // load full subtree
+  bool active_only = 3;
+}
+
+message ListCategoriesResponse {
+  repeated Category categories = 1;
+}
+
+message GetCategoryRequest {
+  // Look up by ID or slug
+  oneof lookup {
+    string id   = 1;
+    string slug = 2;
+  }
+}
+
+message GetCategoryResponse {
+  Category category = 1;
+}
+
+message GetCategoryPathRequest {
+  string category_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetCategoryPathResponse {
+  // Ordered from root to leaf: [Electronics, Phones, iPhone]
+  repeated Category breadcrumb = 1;
+}
+
+
+// ================================================================
+// ADMIN / MODERATION — requests & responses
+// ================================================================
+
+message FlagAuctionRequest {
+  string auction_id = 1 [(buf.validate.field).string.uuid = true];
+  string reporter_id = 2 [(buf.validate.field).string.uuid = true];
+  string reason = 3 [(buf.validate.field).string = {min_len: 1, max_len: 1000}];
+  string flag_type = 4;  // "fraud", "prohibited_item", "misleading", "other"
+}
+
+message FlagAuctionResponse {
+  string flag_id = 1;
+}
+
+message ListFlaggedAuctionsRequest {
+  string status = 1;  // "pending", "reviewed", "resolved"
+  common.v1.PaginationRequest pagination = 2;
+}
+
+message ListFlaggedAuctionsResponse {
+  repeated FlaggedAuction flagged = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message FlaggedAuction {
+  string flag_id     = 1;
+  Auction auction    = 2;
+  string reporter_id = 3;
+  string reason      = 4;
+  string flag_type   = 5;
+  string status      = 6;
+  google.protobuf.Timestamp flagged_at = 7;
+}
+
+message ForceCloseAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string admin_id = 2 [(buf.validate.field).string.uuid = true];
+  string reason = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+message ForceCloseAuctionResponse {
+  Auction auction = 1;
+}
+
+message RemoveAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string admin_id = 2 [(buf.validate.field).string.uuid = true];
+  string reason = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+
+// ================================================================
+// INTERNAL APIs — called by other services, not frontend
+// ================================================================
+
+// Called when consuming bid.placed events from Kafka
+message UpdateBidCountRequest {
+  string auction_id = 1 [(buf.validate.field).string.uuid = true];
+  common.v1.Money current_price = 2 [(buf.validate.field).required = true];
+  int32 bid_count = 3 [(buf.validate.field).int32.gte = 0];
+}
+
+message UpdateBidCountResponse {
+  Auction auction = 1;
+}
+
+// Called during close flow to record the winner
+message SetWinnerRequest {
+  string auction_id = 1 [(buf.validate.field).string.uuid = true];
+  string winner_id = 2 [(buf.validate.field).string.uuid = true];
+  common.v1.Money final_price = 3 [(buf.validate.field).required = true];
+  bool reserve_met = 4;
+}
+
+message SetWinnerResponse {
+  Auction auction = 1;
+}
+
+
+// ================================================================
+// STREAMING — real-time auction updates
+// ================================================================
+
+message WatchAuctionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message AuctionEvent {
+  string auction_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+
+  oneof event {
+    AuctionPublishedEvent   published    = 3;
+    AuctionStartedEvent     started      = 4;
+    BidReceivedEvent        bid_received = 5;
+    AuctionExtendedEvent    extended     = 6;
+    AuctionClosingEvent     closing      = 7;
+    AuctionClosedEvent      closed       = 8;
+    AuctionCancelledEvent   cancelled    = 9;
+  }
+}
+
+message AuctionPublishedEvent {
+  google.protobuf.Timestamp scheduled_start = 1;
+}
+
+message AuctionStartedEvent {}
+
+message BidReceivedEvent {
+  string bid_id    = 1;
+  string bidder_id = 2;
+  common.v1.Money amount = 3;
+  int32 total_bids = 4;
+}
+
+message AuctionExtendedEvent {
+  google.protobuf.Timestamp previous_end_time = 1;
+  google.protobuf.Timestamp new_end_time      = 2;
+  string triggered_by_bid_id                  = 3;
+}
+
+message AuctionClosingEvent {
+  google.protobuf.Timestamp closes_at = 1;
+}
+
+message AuctionClosedEvent {
+  string winner_id              = 1;
+  common.v1.Money final_price   = 2;
+  bool reserve_met              = 3;
+  int32 total_bids              = 4;
+}
+
+message AuctionCancelledEvent {
+  string reason      = 1;
+  string cancelled_by = 2;  // seller or admin ID
+}

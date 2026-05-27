@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package bidding.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "common/v1/types.proto";
+
+option go_package = "bidding-service/gen/bidding/v1;biddingv1";
+
+// ================================================================
+// BIDDING SERVICE
+// ================================================================
+
+service BiddingService {
+
+  // ---- Core bidding ----
+  rpc PlaceBid(PlaceBidRequest)                   returns (PlaceBidResponse);
+  rpc GetBid(GetBidRequest)                       returns (GetBidResponse);
+  rpc ListBidsByAuction(ListBidsByAuctionRequest) returns (ListBidsByAuctionResponse);
+  rpc ListBidsByBidder(ListBidsByBidderRequest)   returns (ListBidsByBidderResponse);
+  rpc GetCurrentHighBid(GetCurrentHighBidRequest) returns (GetCurrentHighBidResponse);
+
+  // ---- Watchlist ----
+  rpc AddToWatchlist(AddToWatchlistRequest)           returns (AddToWatchlistResponse);
+  rpc RemoveFromWatchlist(RemoveFromWatchlistRequest) returns (google.protobuf.Empty);
+  rpc GetWatchlist(GetWatchlistRequest)               returns (GetWatchlistResponse);
+}
+
+// ================================================================
+// ENUMS
+// ================================================================
+
+enum BidStatus {
+  BID_STATUS_UNSPECIFIED = 0;
+  BID_STATUS_ACCEPTED    = 1;
+  BID_STATUS_OUTBID      = 2;
+  BID_STATUS_REJECTED    = 3;
+  BID_STATUS_WON         = 4;
+  BID_STATUS_LOST        = 5;
+}
+
+// ================================================================
+// DOMAIN MESSAGES
+// ================================================================
+
+message Bid {
+  string                    id               = 1;
+  string                    auction_id       = 2;
+  string                    bidder_id        = 3;
+  common.v1.Money           amount           = 4;
+  common.v1.Money           max_amount       = 5;  // proxy bid ceiling
+  BidStatus                 status           = 6;
+  string                    rejection_reason = 7;
+  string                    idempotency_key  = 8;
+  google.protobuf.Timestamp placed_at        = 9;
+  google.protobuf.Timestamp updated_at       = 10;
+}
+
+message WatchlistEntry {
+  string                    user_id    = 1;
+  string                    auction_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+// ================================================================
+// REQUESTS & RESPONSES
+// ================================================================
+
+message PlaceBidRequest {
+  string          auction_id      = 1;
+  common.v1.Money amount          = 2;
+  common.v1.Money max_amount      = 3;  // optional proxy bid
+  string          idempotency_key = 4;
+}
+message PlaceBidResponse {
+  Bid bid = 1;
+}
+
+message GetBidRequest  { string bid_id = 1; }
+message GetBidResponse { Bid bid = 1; }
+
+message ListBidsByAuctionRequest {
+  string                    auction_id = 1;
+  common.v1.PaginationRequest pagination = 2;
+}
+message ListBidsByAuctionResponse {
+  repeated Bid                bids       = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message ListBidsByBidderRequest {
+  string                    bidder_id  = 1;
+  common.v1.PaginationRequest pagination = 2;
+}
+message ListBidsByBidderResponse {
+  repeated Bid                bids       = 1;
+  common.v1.PaginationResponse pagination = 2;
+}
+
+message GetCurrentHighBidRequest  { string auction_id = 1; }
+message GetCurrentHighBidResponse {
+  Bid             bid           = 1;   // nil if no bids yet
+  common.v1.Money current_price = 2;
+  int32           bid_count     = 3;
+}
+
+message AddToWatchlistRequest  { string user_id = 1; string auction_id = 2; }
+message AddToWatchlistResponse { WatchlistEntry entry = 1; }
+
+message RemoveFromWatchlistRequest { string user_id = 1; string auction_id = 2; }
+
+message GetWatchlistRequest {
+  string                    user_id    = 1;
+  common.v1.PaginationRequest pagination = 2;
+}
+message GetWatchlistResponse {
+  repeated WatchlistEntry     entries    = 1;
+  common.v1.PaginationResponse pagination = 2;
+}

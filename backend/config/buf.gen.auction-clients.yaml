@@ -1,0 +1,13 @@
+version: v2
+plugins:
+  - remote: buf.build/protocolbuffers/go
+    out: ../services/auction-service/gen
+    opt:
+      - paths=source_relative
+      - Muser/v1/user.proto=auction-service/gen/user/v1
+  - remote: buf.build/grpc/go
+    out: ../services/auction-service/gen
+    opt:
+      - paths=source_relative
+      - require_unimplemented_servers=false
+      - Muser/v1/user.proto=auction-service/gen/user/v1

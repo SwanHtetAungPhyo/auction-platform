@@ -1,0 +1,299 @@
+@baseUrl = http://localhost:8888
+
+# accessToken, refreshToken, and userId are set automatically by the Google Login handler below.
+# callerId is only needed for CreateReview — set it to the reviewer's user ID.
+@userId   = db77a9ab-605c-49be-9428-2930b0f542d9
+@callerId = replace-with-caller-user-id
+
+# Only this needs manual updating — paste a fresh id_token from Google OAuth Playground
+@googleIdToken = eyJhbGciOiJSUzI1NiIsImtpZCI6ImY4ZTY2MjBkMzk3MTFhYTIxY2U4YTJiZjJmM2VlMDFiOTI0Y2IyZDAiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0ODMzOTcwMDYzMjQtOTgydjcxN3BwaWlkYWU5djRpdjdrOW1laWxrZXM2c2MuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0ODMzOTcwMDYzMjQtOTgydjcxN3BwaWlkYWU5djRpdjdrOW1laWxrZXM2c2MuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM3ODYzNzIxNTY4NDA4MTM2MDQiLCJlbWFpbCI6InN3YW5odGV0YXVuZ3BAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImF0X2hhc2giOiJTNUFiOXVTVVFxc3h1b2dvTTlONDF3IiwiaWF0IjoxNzc5MjQwNjMxLCJleHAiOjE3NzkyNDQyMzF9.PiJT-riReF2A2aXlylZiDKFAAQkLULIl7t96frq1maz4OJA3ruvTxKEed4Xf1vkGPbuFknwJIWjsacbjTPtvsP1U-F0JacYG-iHn2Nr6SsZEStuwEFZuwSPfQGjYWBfw88YZrsi9ALtSn6vJ2xnpFeU_5xF_Ys4iY_yrSCjeye3nhB0b77_MeDCJ_jYIwfByxyXL_miYCCz_i2ib4icYGBXgo9BMWXCdtwvLi7mD-3tL9Fk5ca-lNYQiDJ-_I6bZ5B78Y8xJXqM3q697Z2NE6ut9eJSEKS4Z0vRPjjPHWah1WztvZ4BbRw-LTNpO4kNBvkhnm-q-ydh1y8605-qp3A
+
+### ── Auth ──────────────────────────────────────────────────────────────────
+
+### Google Login
+# Runs the response handler below — accessToken + refreshToken update automatically.
+POST {{baseUrl}}/v1/auth/google
+Content-Type: application/json
+
+{
+  "id_token": "{{googleIdToken}}"
+}
+
+
+> {%
+  client.global.set("accessToken", response.body.access_token);
+  client.global.set("refreshToken", response.body.refresh_token);
+  client.global.set("userId", response.body.user_id);
+%}
+
+
+### Refresh Access Token
+# Also auto-updates both tokens on success.
+POST {{baseUrl}}/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refreshToken}}"
+}
+
+> {%
+  client.global.set("accessToken", response.body.access_token);
+  client.global.set("refreshToken", response.body.refresh_token);
+%}
+
+
+### Logout
+POST {{baseUrl}}/v1/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refreshToken}}"
+}
+
+
+### Validate Token (direct RPC — bypasses ext_authz)
+POST {{baseUrl}}/v1/auth/validate
+Content-Type: application/json
+
+{
+  "access_token": "{{accessToken}}"
+}
+
+
+### ── User — Profile ─────────────────────────────────────────────────────────
+
+### Get User
+GET {{baseUrl}}/v1/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Update User
+PATCH {{baseUrl}}/v1/users/{{userId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "display_name": "Swan Htet",
+  "avatar_url": "https://example.com/avatar.png"
+}
+
+
+### Delete User (self-delete)
+DELETE {{baseUrl}}/v1/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Batch Get Users
+POST {{baseUrl}}/v1/users:batchGet
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "user_ids": ["{{userId}}"]
+}
+
+
+### Search Users
+GET {{baseUrl}}/v1/users?query=swan&page=1&page_size=10
+Authorization: Bearer {{accessToken}}
+
+
+### Check Email Exists
+GET {{baseUrl}}/v1/users:checkEmail?email=swanhtetaungp@gmail.com
+Authorization: Bearer {{accessToken}}
+
+
+### ── User — Seller Verification ──────────────────────────────────────────────
+
+### Get Seller Profile
+GET {{baseUrl}}/v1/users/{{userId}}/seller-profile
+Authorization: Bearer {{accessToken}}
+
+
+### Request Seller Verification
+POST {{baseUrl}}/v1/users/{{userId}}/seller-verification
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "business_name": "Swan Auctions Ltd",
+  "bio": "Specialising in rare collectibles.",
+  "gov_id_hash": "sha256-of-scanned-id"
+}
+
+
+### Approve Seller Verification (admin only)
+POST {{baseUrl}}/v1/admin/users/{{userId}}/seller-verification:approve
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{}
+
+
+### Reject Seller Verification (admin only)
+POST {{baseUrl}}/v1/admin/users/{{userId}}/seller-verification:reject
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "reason": "ID document could not be verified."
+}
+
+
+### ── User — Addresses ────────────────────────────────────────────────────────
+
+### List Addresses
+GET {{baseUrl}}/v1/users/{{userId}}/addresses
+Authorization: Bearer {{accessToken}}
+
+
+### Add Address
+# Save returned address.id as addressId for subsequent requests
+POST {{baseUrl}}/v1/users/{{userId}}/addresses
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "type": "ADDRESS_TYPE_SHIPPING",
+  "line1": "123 Main St",
+  "line2": "Apt 4B",
+  "city": "Yangon",
+  "state": "Yangon Region",
+  "postal_code": "11181",
+  "country": "MM",
+  "is_default": true
+}
+
+> {%
+  client.global.set("addressId", response.body.address.id);
+%}
+
+
+### Update Address
+PATCH {{baseUrl}}/v1/users/{{userId}}/addresses/{{addressId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "line1": "456 New St",
+  "city": "Mandalay",
+  "postal_code": "05041",
+  "country": "MM"
+}
+
+
+### Set Default Address
+POST {{baseUrl}}/v1/users/{{userId}}/addresses/{{addressId}}:setDefault
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{}
+
+
+### Delete Address
+DELETE {{baseUrl}}/v1/users/{{userId}}/addresses/{{addressId}}
+Authorization: Bearer {{accessToken}}
+
+
+### ── User — Preferences ──────────────────────────────────────────────────────
+
+### Get Preferences
+GET {{baseUrl}}/v1/users/{{userId}}/preferences
+Authorization: Bearer {{accessToken}}
+
+
+### Update Preferences
+PATCH {{baseUrl}}/v1/users/{{userId}}/preferences
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "outbid_alerts": true,
+  "auction_ending_alerts": true,
+  "payment_alerts": true,
+  "preferred_channel": "NOTIFICATION_CHANNEL_EMAIL",
+  "currency": "USD",
+  "timezone": "Asia/Yangon"
+}
+
+
+### ── User — Reviews & Rating ─────────────────────────────────────────────────
+
+### Get Reviews for a User
+GET {{baseUrl}}/v1/users/{{userId}}/reviews?page=1&page_size=10
+Authorization: Bearer {{accessToken}}
+
+
+### Get User Rating
+GET {{baseUrl}}/v1/users/{{userId}}/rating
+Authorization: Bearer {{accessToken}}
+
+
+### Create Review (reviewer must be the caller)
+POST {{baseUrl}}/v1/users/{{userId}}/reviews
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "reviewer_id": "{{callerId}}",
+  "reviewee_id": "{{userId}}",
+  "auction_id": "some-auction-uuid",
+  "rating": 5,
+  "comment": "Great seller, fast shipping!"
+}
+
+
+### ── User — Admin ────────────────────────────────────────────────────────────
+
+### List Flagged (suspended) Users (admin only)
+GET {{baseUrl}}/v1/admin/users:flagged?page=1&page_size=20
+Authorization: Bearer {{accessToken}}
+
+
+### Suspend User (admin only)
+POST {{baseUrl}}/v1/admin/users/{{userId}}:suspend
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "reason": "Repeated policy violations."
+}
+
+
+### Reactivate User (admin only)
+POST {{baseUrl}}/v1/admin/users/{{userId}}:reactivate
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{}
+
+
+### ── Hello (protected) ──────────────────────────────────────────────────────
+
+### Say Hello — valid token → 200 + user info injected by Envoy
+POST {{baseUrl}}/v1/hello
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "name": "Swan"
+}
+
+
+### Say Hello — no token → ext_authz returns 403
+POST {{baseUrl}}/v1/hello
+Content-Type: application/json
+
+{
+  "name": "Swan"
+}
+
+
+### Say Hello — bad token → 403
+POST {{baseUrl}}/v1/hello
+Content-Type: application/json
+Authorization: Bearer invalid.token.here
+
+{
+  "name": "Swan"
+}

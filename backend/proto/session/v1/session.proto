@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package session.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "auth-checker/gen/session/v1;sessionv1";
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;
+  SESSION_STATUS_ACTIVE      = 1;
+  SESSION_STATUS_REVOKED     = 2;
+  SESSION_STATUS_EXPIRED     = 3;
+}
+
+// ─── Common messages ──────────────────────────────────────────────────────────
+
+message Session {
+  string                    session_id  = 1;
+  string                    user_id     = 2;
+  string                    user_agent  = 3;
+  string                    ip_address  = 4;
+  string                    device_hint = 5;  // e.g. "Chrome on macOS"
+  SessionStatus             status      = 6;
+  google.protobuf.Timestamp created_at  = 7;
+  google.protobuf.Timestamp last_seen   = 8;
+  google.protobuf.Timestamp expires_at  = 9;
+}
+
+// ─── Service ──────────────────────────────────────────────────────────────────
+
+service SessionService {
+
+  // List all active sessions for the authenticated user.
+  // Gateway injects x-user-id header; user_id path param must match it
+  // (admin can query any user_id).
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/sessions" };
+  }
+
+  // Get a single session by ID.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/sessions/{session_id}" };
+  }
+
+  // Revoke a specific session (sign out one device).
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse) {
+    option (google.api.http) = { delete: "/v1/users/{user_id}/sessions/{session_id}" };
+  }
+
+  // Revoke all sessions except the caller's current one — "sign out everywhere else".
+  rpc RevokeOtherSessions(RevokeOtherSessionsRequest) returns (RevokeOtherSessionsResponse) {
+    option (google.api.http) = { post: "/v1/users/{user_id}/sessions:revokeOthers" body: "*" };
+  }
+
+  // Revoke every session unconditionally — used by admin after account suspension.
+  rpc RevokeAllSessions(RevokeAllSessionsRequest) returns (RevokeAllSessionsResponse) {
+    option (google.api.http) = { post: "/v1/admin/users/{user_id}/sessions:revokeAll" body: "*" };
+  }
+}
+
+// ─── Request / Response messages ─────────────────────────────────────────────
+
+message ListSessionsRequest {
+  string user_id = 1;
+}
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message GetSessionRequest {
+  string user_id    = 1;
+  string session_id = 2;
+}
+message GetSessionResponse {
+  Session session = 1;
+}
+
+message RevokeSessionRequest {
+  string user_id    = 1;
+  string session_id = 2;
+}
+message RevokeSessionResponse {
+  bool success = 1;
+}
+
+message RevokeOtherSessionsRequest {
+  string user_id            = 1;
+  string current_session_id = 2;  // caller's own session — kept alive
+}
+message RevokeOtherSessionsResponse {
+  int32 revoked_count = 1;
+}
+
+message RevokeAllSessionsRequest {
+  string user_id = 1;
+  string reason  = 2;  // audit log — e.g. "account suspended"
+}
+message RevokeAllSessionsResponse {
+  int32 revoked_count = 1;
+}

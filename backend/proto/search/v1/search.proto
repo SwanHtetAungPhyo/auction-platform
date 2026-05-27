@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package search.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "common/v1/types.proto";
+
+option go_package = "search-service/gen/search/v1;searchv1";
+
+// ================================================================
+// SEARCH SERVICE
+// ================================================================
+
+service SearchService {
+
+  // ---- Search ----
+  rpc SearchAuctions(SearchAuctionsRequest)     returns (SearchAuctionsResponse);
+  rpc GetSuggestions(GetSuggestionsRequest)     returns (GetSuggestionsResponse);
+
+  // ---- Internal (called on auction events) ----
+  rpc IndexAuction(IndexAuctionRequest)         returns (google.protobuf.Empty);
+  rpc RemoveFromIndex(RemoveFromIndexRequest)   returns (google.protobuf.Empty);
+
+  // ---- Analytics ----
+  rpc LogSearch(LogSearchRequest)               returns (google.protobuf.Empty);
+}
+
+// ================================================================
+// DOMAIN MESSAGES
+// ================================================================
+
+message AuctionSearchResult {
+  string                    id            = 1;
+  string                    title         = 2;
+  string                    thumbnail_url = 3;
+  string                    category_id   = 4;
+  string                    condition     = 5;
+  common.v1.Money           current_price = 6;
+  int32                     bid_count     = 7;
+  google.protobuf.Timestamp end_time      = 8;
+  string                    status        = 9;
+  string                    auction_type  = 10;
+  repeated string           tags          = 11;
+  double                    rank          = 12;  // search relevance score
+}
+
+message SearchFilters {
+  string          category_id  = 1;
+  common.v1.Money min_price    = 2;
+  common.v1.Money max_price    = 3;
+  repeated string tags         = 4;
+  repeated string statuses     = 5;
+  repeated string types        = 6;
+  repeated string conditions   = 7;
+  common.v1.TimeRange end_time_range = 8;
+}
+
+// ================================================================
+// REQUESTS & RESPONSES
+// ================================================================
+
+message SearchAuctionsRequest {
+  string                    query      = 1;
+  SearchFilters             filters    = 2;
+  string                    order_by   = 3;  // "relevance", "end_time_asc", "price_asc", "price_desc", "bid_count_desc"
+  common.v1.PaginationRequest pagination = 4;
+}
+message SearchAuctionsResponse {
+  repeated AuctionSearchResult results    = 1;
+  int32                        total      = 2;
+  common.v1.PaginationResponse pagination = 3;
+}
+
+message GetSuggestionsRequest {
+  string prefix     = 1;
+  int32  max_results = 2;
+}
+message GetSuggestionsResponse {
+  repeated string suggestions = 1;
+}
+
+message IndexAuctionRequest {
+  string          auction_id    = 1;
+  string          title         = 2;
+  string          description   = 3;
+  string          category_id   = 4;
+  string          condition     = 5;
+  common.v1.Money current_price = 6;
+  int32           bid_count     = 7;
+  google.protobuf.Timestamp end_time = 8;
+  string          status        = 9;
+  string          auction_type  = 10;
+  repeated string tags          = 11;
+  int64           event_id      = 12;  // outbox ID for dedup
+}
+
+message RemoveFromIndexRequest { string auction_id = 1; }
+
+message LogSearchRequest {
+  string          user_id      = 1;
+  string          query        = 2;
+  string          filters_json = 3;
+  int32           result_count = 4;
+  string          clicked_id   = 5;
+}

@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package auth.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "auth-service/gen/auth/v1;authv1";
+
+service AuthService {
+  rpc GoogleLogin(GoogleLoginRequest) returns (LoginResponse) {
+    option (google.api.http) = { post: "/v1/auth/google" body: "*" };
+  }
+  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse) {
+    option (google.api.http) = { post: "/v1/auth/refresh" body: "*" };
+  }
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = { post: "/v1/auth/logout" body: "*" };
+  }
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse) {
+    option (google.api.http) = { post: "/v1/auth/validate" body: "*" };
+  }
+}
+
+message GoogleLoginRequest { string id_token = 1; }
+
+message LoginResponse {
+  string access_token  = 1;
+  string refresh_token = 2;
+  int64  expires_in    = 3;
+  string token_type    = 4;
+  string user_id       = 5;
+  string email         = 6;
+  string role          = 7;
+}
+
+message RefreshTokenRequest { string refresh_token = 1; }
+message RefreshTokenResponse {
+  string access_token  = 1;
+  string refresh_token = 2;
+  int64  expires_in    = 3;
+  string user_id       = 4;
+  string email         = 5;
+  string role          = 6;
+}
+
+message LogoutRequest  { string refresh_token = 1; }
+message LogoutResponse { bool success = 1; }
+
+message ValidateTokenRequest  { string access_token = 1; }
+message ValidateTokenResponse {
+  bool   valid      = 1;
+  string user_id    = 2;
+  string email      = 3;
+  string role       = 4;
+  int64  expires_at = 5;
+}
+

@@ -1,0 +1,134 @@
+version: "2"
+
+sql:
+  # ── User / Auth ────────────────────────────────────────────────
+  - engine: postgresql
+    queries: "db/queries/user.queries.sql"
+    schema: "db/schema/user.schema.sql"
+    gen:
+      go:
+        package: "store"
+        out: "services/auth-service/internal/repo"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            nullable: false
+            go_type: { type: "string" }
+          - db_type: "uuid"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: false
+            go_type: { import: "time", type: "Time" }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: true
+            go_type: { import: "time", type: "Time", pointer: true }
+          - db_type: "pg_catalog.timestamp"
+            nullable: false
+            go_type: { import: "time", type: "Time" }
+          - db_type: "pg_catalog.timestamp"
+            nullable: true
+            go_type: { import: "time", type: "Time", pointer: true }
+          - db_type: "jsonb"
+            nullable: false
+            go_type: { import: "encoding/json", type: "RawMessage" }
+          - db_type: "jsonb"
+            nullable: true
+            go_type: { import: "encoding/json", type: "RawMessage", pointer: true }
+          - db_type: "pg_catalog.varchar"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.text"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "text"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+
+  # ── User service ───────────────────────────────────────────────
+  - engine: postgresql
+    queries: "db/queries/user.service.queries.sql"
+    schema: "db/schema/user.schema.sql"
+    gen:
+      go:
+        package: "store"
+        out: "services/user-service/internal/repo"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            nullable: false
+            go_type: { type: "string" }
+          - db_type: "uuid"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: false
+            go_type: { import: "time", type: "Time" }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: true
+            go_type: { import: "time", type: "Time", pointer: true }
+          - db_type: "pg_catalog.timestamp"
+            nullable: false
+            go_type: { import: "time", type: "Time" }
+          - db_type: "pg_catalog.timestamp"
+            nullable: true
+            go_type: { import: "time", type: "Time", pointer: true }
+          - db_type: "pg_catalog.varchar"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.text"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "text"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.bpchar"
+            nullable: false
+            go_type: { type: "string" }
+
+  # ── Auction service ───────────────────────────────────────────
+  - engine: postgresql
+    queries: "db/queries/auction.queries.sql"
+    schema: "db/schema/auction.schema.sql"
+    gen:
+      go:
+        package: "store"
+        out: "services/auction-service/internal/repo"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            nullable: false
+            go_type: { type: "string" }
+          - db_type: "uuid"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: false
+            go_type: { import: "time", type: "Time" }
+          - db_type: "pg_catalog.timestamptz"
+            nullable: true
+            go_type: { import: "time", type: "Time", pointer: true }
+          - db_type: "jsonb"
+            nullable: false
+            go_type: { import: "encoding/json", type: "RawMessage" }
+          - db_type: "jsonb"
+            nullable: true
+            go_type: { import: "encoding/json", type: "RawMessage", pointer: true }
+          - db_type: "pg_catalog.bpchar"
+            nullable: false
+            go_type: { type: "string" }
+          - db_type: "pg_catalog.varchar"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "pg_catalog.text"
+            nullable: true
+            go_type: { type: "string", pointer: true }
+          - db_type: "text"
+            nullable: true
+            go_type: { type: "string", pointer: true }

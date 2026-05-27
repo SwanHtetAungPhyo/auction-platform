@@ -1,0 +1,50 @@
+# ── Binaries ────────────────────────────────────────────────────────
+*/bin/
+**/bin/
+dist/
+build/
+
+# ── Go ──────────────────────────────────────────────────────────────
+vendor/
+*.test
+*.out
+coverage.html
+coverage.out
+
+# ── Environment / secrets ───────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+secrets/
+
+# ── Proto generated ─────────────────────────────────────────────────
+# Uncomment if you prefer not to commit generated pb files
+# **/gen/**/*.pb.go
+# **/gen/**/*_grpc.pb.go
+
+# ── IDE / editor ────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ── Docker ──────────────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── Node (frontend if any) ──────────────────────────────────────────
+node_modules/
+.next/
+.nuxt/
+
+# ── Terraform / Infra ───────────────────────────────────────────────
+infra/**/.terraform/
+infra/**/*.tfstate
+infra/**/*.tfstate.backup
+infra/**/.terraform.lock.hcl
+infra/**/terraform.tfvars
+!infra/**/terraform.tfvars.example

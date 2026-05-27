@@ -1,0 +1,140 @@
+syntax = "proto3";
+
+package notification.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "common/v1/types.proto";
+
+option go_package = "notification-service/gen/notification/v1;notificationv1";
+
+// ================================================================
+// NOTIFICATION SERVICE
+// ================================================================
+
+service NotificationService {
+
+  // ---- Sending (called by other services internally) ----
+  rpc SendNotification(SendNotificationRequest) returns (SendNotificationResponse);
+
+  // ---- User-facing ----
+  rpc ListNotifications(ListNotificationsRequest)   returns (ListNotificationsResponse);
+  rpc MarkRead(MarkReadRequest)                     returns (google.protobuf.Empty);
+  rpc MarkAllRead(MarkAllReadRequest)               returns (google.protobuf.Empty);
+
+  // ---- Preferences ----
+  rpc GetPreferences(GetNotificationPreferencesRequest)       returns (GetNotificationPreferencesResponse);
+  rpc UpdatePreferences(UpdateNotificationPreferencesRequest) returns (UpdateNotificationPreferencesResponse);
+}
+
+// ================================================================
+// ENUMS
+// ================================================================
+
+enum NotificationChannel {
+  NOTIFICATION_CHANNEL_UNSPECIFIED = 0;
+  NOTIFICATION_CHANNEL_EMAIL       = 1;
+  NOTIFICATION_CHANNEL_PUSH        = 2;
+  NOTIFICATION_CHANNEL_SMS         = 3;
+}
+
+enum NotificationStatus {
+  NOTIFICATION_STATUS_UNSPECIFIED = 0;
+  NOTIFICATION_STATUS_PENDING     = 1;
+  NOTIFICATION_STATUS_SENT        = 2;
+  NOTIFICATION_STATUS_DELIVERED   = 3;
+  NOTIFICATION_STATUS_FAILED      = 4;
+  NOTIFICATION_STATUS_BOUNCED     = 5;
+}
+
+enum NotificationType {
+  NOTIFICATION_TYPE_UNSPECIFIED   = 0;
+  NOTIFICATION_TYPE_OUTBID        = 1;
+  NOTIFICATION_TYPE_AUCTION_WON   = 2;
+  NOTIFICATION_TYPE_AUCTION_ENDING = 3;
+  NOTIFICATION_TYPE_PAYMENT_UPDATE = 4;
+  NOTIFICATION_TYPE_SELLER_SOLD   = 5;
+  NOTIFICATION_TYPE_SYSTEM        = 6;
+}
+
+enum ReferenceType {
+  REFERENCE_TYPE_UNSPECIFIED  = 0;
+  REFERENCE_TYPE_AUCTION      = 1;
+  REFERENCE_TYPE_BID          = 2;
+  REFERENCE_TYPE_TRANSACTION  = 3;
+}
+
+// ================================================================
+// DOMAIN MESSAGES
+// ================================================================
+
+message Notification {
+  string                    id             = 1;
+  string                    user_id        = 2;
+  NotificationChannel       channel        = 3;
+  NotificationType          type           = 4;
+  string                    subject        = 5;
+  string                    body           = 6;
+  string                    reference_id   = 7;
+  ReferenceType             reference_type = 8;
+  NotificationStatus        status         = 9;
+  string                    failure_reason = 10;
+  bool                      read           = 11;
+  google.protobuf.Timestamp sent_at        = 12;
+  google.protobuf.Timestamp delivered_at   = 13;
+  google.protobuf.Timestamp created_at     = 14;
+}
+
+message NotificationPreferences {
+  string  user_id         = 1;
+  bool    email_enabled   = 2;
+  bool    push_enabled    = 3;
+  bool    sms_enabled     = 4;
+  bool    outbid_alert    = 5;
+  bool    auction_ending  = 6;
+  bool    auction_won     = 7;
+  bool    payment_update  = 8;
+}
+
+// ================================================================
+// REQUESTS & RESPONSES
+// ================================================================
+
+message SendNotificationRequest {
+  string              user_id        = 1;
+  NotificationChannel channel        = 2;
+  NotificationType    type           = 3;
+  string              subject        = 4;
+  string              body           = 5;
+  string              reference_id   = 6;
+  ReferenceType       reference_type = 7;
+}
+message SendNotificationResponse { Notification notification = 1; }
+
+message ListNotificationsRequest {
+  string                    user_id    = 1;
+  bool                      unread_only = 2;
+  common.v1.PaginationRequest pagination = 3;
+}
+message ListNotificationsResponse {
+  repeated Notification       notifications = 1;
+  common.v1.PaginationResponse pagination   = 2;
+}
+
+message MarkReadRequest    { string user_id = 1; string notification_id = 2; }
+message MarkAllReadRequest { string user_id = 1; }
+
+message GetNotificationPreferencesRequest  { string user_id = 1; }
+message GetNotificationPreferencesResponse { NotificationPreferences preferences = 1; }
+
+message UpdateNotificationPreferencesRequest {
+  string user_id        = 1;
+  bool   email_enabled  = 2;
+  bool   push_enabled   = 3;
+  bool   sms_enabled    = 4;
+  bool   outbid_alert   = 5;
+  bool   auction_ending = 6;
+  bool   auction_won    = 7;
+  bool   payment_update = 8;
+}
+message UpdateNotificationPreferencesResponse { NotificationPreferences preferences = 1; }

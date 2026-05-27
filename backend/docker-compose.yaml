@@ -1,0 +1,100 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auth
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/migrations/user/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./db/migrations/user/002_session_metadata.sql:/docker-entrypoint-initdb.d/002_session_metadata.sql:ro
+      - ./db/migrations/user/003_user_service_tables.sql:/docker-entrypoint-initdb.d/003_user_service_tables.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  auth-checker:
+    build: ./services/auth-service
+    expose:
+      - "50051"   # gRPC — GoogleLogin / RefreshToken / Logout / ValidateToken
+      - "8081"    # HTTP — Envoy ext_authz /validate
+    environment:
+      - JWT_SECRET=super-secret-change-me-in-prod
+      - GRPC_ADDR=:50051
+      - HTTP_ADDR=:8081
+      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/auth?sslmode=disable
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  user-service:
+    build: ./services/user-service
+    expose:
+      - "50052"   # gRPC — UserService RPCs
+    environment:
+      - MODE=dev
+      - USER_SERVICE_PORT=50052
+      - USER_DATABASE_DSN=postgres://postgres:postgres@postgres:5432/auth?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres-auction:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auction
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_auction_data:/var/lib/postgresql/data
+      - ./db/migrations/auction/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auction"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  auction-service:
+    build: ./services/auction-service
+    expose:
+      - "50053"   # gRPC — AuctionService RPCs
+    environment:
+      - MODE=dev
+      - AUCTION_SERVICE_PORT=50053
+      - AUCTION_DATABASE_DSN=postgres://postgres:postgres@postgres-auction:5432/auction?sslmode=disable
+    depends_on:
+      postgres-auction:
+        condition: service_healthy
+
+  hello-service:
+    build: ./services/hello-service
+    expose:
+      - "9090"    # gRPC downstream
+
+  envoy:
+    image: envoyproxy/envoy:v1.32-latest
+    ports:
+      - "8888:8080"   # all client traffic (REST + gRPC)
+      - "9901:9901"   # Envoy admin API (raw)
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./combined.pb:/etc/envoy/combined.pb:ro
+    entrypoint: ["envoy"]
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    depends_on:
+      - auth-checker
+      - user-service
+      - hello-service
+
+
+volumes:
+  postgres_data:
+  postgres_auction_data:

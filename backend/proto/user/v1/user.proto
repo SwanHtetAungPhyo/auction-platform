@@ -1,0 +1,315 @@
+syntax = "proto3";
+
+package user.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "auction/gen/user/v1;userv1";
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum VerificationStatus {
+  VERIFICATION_STATUS_UNSPECIFIED = 0;
+  VERIFICATION_STATUS_PENDING     = 1;
+  VERIFICATION_STATUS_VERIFIED    = 2;
+  VERIFICATION_STATUS_REJECTED    = 3;
+}
+
+enum AddressType {
+  ADDRESS_TYPE_UNSPECIFIED = 0;
+  ADDRESS_TYPE_BILLING     = 1;
+  ADDRESS_TYPE_SHIPPING    = 2;
+}
+
+enum NotificationChannel {
+  NOTIFICATION_CHANNEL_UNSPECIFIED = 0;
+  NOTIFICATION_CHANNEL_EMAIL       = 1;
+  NOTIFICATION_CHANNEL_SMS         = 2;
+  NOTIFICATION_CHANNEL_PUSH        = 3;
+}
+
+// ─── Common messages ──────────────────────────────────────────────────────────
+
+message User {
+  string                    id           = 1;
+  string                    email        = 2;
+  string                    display_name = 3;
+  string                    avatar_url   = 4;
+  string                    role         = 5;
+  bool                      active       = 6;
+  google.protobuf.Timestamp created_at   = 7;
+  google.protobuf.Timestamp updated_at   = 8;
+}
+
+message Address {
+  string      id           = 1;
+  string      user_id      = 2;
+  AddressType type         = 3;
+  string      line1        = 4;
+  string      line2        = 5;
+  string      city         = 6;
+  string      state        = 7;
+  string      postal_code  = 8;
+  string      country      = 9;
+  bool        is_default   = 10;
+}
+
+message SellerProfile {
+  string             user_id             = 1;
+  VerificationStatus verification_status = 2;
+  string             business_name       = 3;
+  string             bio                 = 4;
+  double             rating              = 5;
+  int32              total_reviews       = 6;
+  google.protobuf.Timestamp verified_at  = 7;
+}
+
+message UserPreferences {
+  string              user_id              = 1;
+  bool                outbid_alerts        = 2;
+  bool                auction_ending_alerts = 3;
+  bool                payment_alerts       = 4;
+  NotificationChannel preferred_channel    = 5;
+  string              currency             = 6;
+  string              timezone             = 7;
+}
+
+message Review {
+  string                    id          = 1;
+  string                    reviewer_id = 2;
+  string                    reviewee_id = 3;
+  string                    auction_id  = 4;
+  int32                     rating      = 5;
+  string                    comment     = 6;
+  google.protobuf.Timestamp created_at  = 7;
+}
+
+// ─── Service ──────────────────────────────────────────────────────────────────
+
+service UserService {
+
+  // Profile management
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}" };
+  }
+  rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse) {
+    option (google.api.http) = { patch: "/v1/users/{user_id}" body: "*" };
+  }
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse) {
+    option (google.api.http) = { delete: "/v1/users/{user_id}" };
+  }
+  rpc BatchGetUsers(BatchGetUsersRequest) returns (BatchGetUsersResponse) {
+    option (google.api.http) = { post: "/v1/users:batchGet" body: "*" };
+  }
+  rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse) {
+    option (google.api.http) = { get: "/v1/users" };
+  }
+  rpc CheckEmailExists(CheckEmailExistsRequest) returns (CheckEmailExistsResponse) {
+    option (google.api.http) = { get: "/v1/users:checkEmail" };
+  }
+
+  // Seller verification
+  rpc GetSellerProfile(GetSellerProfileRequest) returns (GetSellerProfileResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/seller-profile" };
+  }
+  rpc RequestSellerVerification(RequestSellerVerificationRequest) returns (RequestSellerVerificationResponse) {
+    option (google.api.http) = { post: "/v1/users/{user_id}/seller-verification" body: "*" };
+  }
+  rpc ApproveVerification(ApproveVerificationRequest) returns (ApproveVerificationResponse) {
+    option (google.api.http) = { post: "/v1/admin/users/{user_id}/seller-verification:approve" body: "*" };
+  }
+  rpc RejectVerification(RejectVerificationRequest) returns (RejectVerificationResponse) {
+    option (google.api.http) = { post: "/v1/admin/users/{user_id}/seller-verification:reject" body: "*" };
+  }
+
+  // Address management
+  rpc AddAddress(AddAddressRequest) returns (AddAddressResponse) {
+    option (google.api.http) = { post: "/v1/users/{user_id}/addresses" body: "*" };
+  }
+  rpc UpdateAddress(UpdateAddressRequest) returns (UpdateAddressResponse) {
+    option (google.api.http) = { patch: "/v1/users/{user_id}/addresses/{address_id}" body: "*" };
+  }
+  rpc DeleteAddress(DeleteAddressRequest) returns (DeleteAddressResponse) {
+    option (google.api.http) = { delete: "/v1/users/{user_id}/addresses/{address_id}" };
+  }
+  rpc ListAddresses(ListAddressesRequest) returns (ListAddressesResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/addresses" };
+  }
+  rpc SetDefaultAddress(SetDefaultAddressRequest) returns (SetDefaultAddressResponse) {
+    option (google.api.http) = { post: "/v1/users/{user_id}/addresses/{address_id}:setDefault" body: "*" };
+  }
+
+  // User preferences
+  rpc GetPreferences(GetPreferencesRequest) returns (GetPreferencesResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/preferences" };
+  }
+  rpc UpdatePreferences(UpdatePreferencesRequest) returns (UpdatePreferencesResponse) {
+    option (google.api.http) = { patch: "/v1/users/{user_id}/preferences" body: "*" };
+  }
+
+  // Reputation
+  rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
+    option (google.api.http) = { post: "/v1/users/{reviewee_id}/reviews" body: "*" };
+  }
+  rpc GetReviews(GetReviewsRequest) returns (GetReviewsResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/reviews" };
+  }
+  rpc GetUserRating(GetUserRatingRequest) returns (GetUserRatingResponse) {
+    option (google.api.http) = { get: "/v1/users/{user_id}/rating" };
+  }
+
+  // Admin
+  rpc SuspendUser(SuspendUserRequest) returns (SuspendUserResponse) {
+    option (google.api.http) = { post: "/v1/admin/users/{user_id}:suspend" body: "*" };
+  }
+  rpc ReactivateUser(ReactivateUserRequest) returns (ReactivateUserResponse) {
+    option (google.api.http) = { post: "/v1/admin/users/{user_id}:reactivate" body: "*" };
+  }
+  rpc ListFlaggedUsers(ListFlaggedUsersRequest) returns (ListFlaggedUsersResponse) {
+    option (google.api.http) = { get: "/v1/admin/users:flagged" };
+  }
+}
+
+// ─── Request / Response messages ─────────────────────────────────────────────
+
+// Profile management
+message GetUserRequest  { string user_id = 1; }
+message GetUserResponse { User user = 1; }
+
+message UpdateUserRequest {
+  string user_id      = 1;
+  string display_name = 2;
+  string avatar_url   = 3;
+}
+message UpdateUserResponse { User user = 1; }
+
+message DeleteUserRequest  { string user_id = 1; }
+message DeleteUserResponse { bool success = 1; }
+
+
+message BatchGetUsersRequest  { repeated string user_ids = 1; }
+message BatchGetUsersResponse { repeated User users = 1; }
+
+message SearchUsersRequest {
+  string query    = 1;
+  int32  page     = 2;
+  int32  page_size = 3;
+}
+message SearchUsersResponse {
+  repeated User users = 1;
+  int32         total = 2;
+}
+
+message CheckEmailExistsRequest  { string email = 1; }
+message CheckEmailExistsResponse { bool exists = 1; }
+
+// Seller verification
+message GetSellerProfileRequest  { string user_id = 1; }
+message GetSellerProfileResponse { SellerProfile profile = 1; }
+
+message RequestSellerVerificationRequest {
+  string user_id           = 1;
+  string business_name     = 2;
+  string bio               = 3;
+  string gov_id_hash       = 4;
+}
+message RequestSellerVerificationResponse { SellerProfile profile = 1; }
+
+message ApproveVerificationRequest { string user_id = 1; }
+message ApproveVerificationResponse { SellerProfile profile = 1; }
+
+message RejectVerificationRequest {
+  string user_id = 1;
+  string reason  = 2;
+}
+message RejectVerificationResponse { SellerProfile profile = 1; }
+
+// Address management
+message AddAddressRequest {
+  string      user_id     = 1;
+  AddressType type        = 2;
+  string      line1       = 3;
+  string      line2       = 4;
+  string      city        = 5;
+  string      state       = 6;
+  string      postal_code = 7;
+  string      country     = 8;
+  bool        is_default  = 9;
+}
+message AddAddressResponse { Address address = 1; }
+
+message UpdateAddressRequest {
+  string      user_id     = 1;
+  string      address_id  = 2;
+  string      line1       = 3;
+  string      line2       = 4;
+  string      city        = 5;
+  string      state       = 6;
+  string      postal_code = 7;
+  string      country     = 8;
+}
+message UpdateAddressResponse { Address address = 1; }
+
+message DeleteAddressRequest  { string user_id = 1; string address_id = 2; }
+message DeleteAddressResponse { bool success = 1; }
+
+message ListAddressesRequest  { string user_id = 1; }
+message ListAddressesResponse { repeated Address addresses = 1; }
+
+message SetDefaultAddressRequest  { string user_id = 1; string address_id = 2; }
+message SetDefaultAddressResponse { Address address = 1; }
+
+// Preferences
+message GetPreferencesRequest  { string user_id = 1; }
+message GetPreferencesResponse { UserPreferences preferences = 1; }
+
+message UpdatePreferencesRequest {
+  string              user_id               = 1;
+  bool                outbid_alerts         = 2;
+  bool                auction_ending_alerts  = 3;
+  bool                payment_alerts        = 4;
+  NotificationChannel preferred_channel     = 5;
+  string              currency              = 6;
+  string              timezone              = 7;
+}
+message UpdatePreferencesResponse { UserPreferences preferences = 1; }
+
+// Reputation
+message CreateReviewRequest {
+  string reviewer_id = 1;
+  string reviewee_id = 2;
+  string auction_id  = 3;
+  int32  rating      = 4;
+  string comment     = 5;
+}
+message CreateReviewResponse { Review review = 1; }
+
+message GetReviewsRequest {
+  string user_id   = 1;
+  int32  page      = 2;
+  int32  page_size = 3;
+}
+message GetReviewsResponse {
+  repeated Review reviews = 1;
+  int32           total   = 2;
+}
+
+message GetUserRatingRequest  { string user_id = 1; }
+message GetUserRatingResponse { double rating = 1; int32 total_reviews = 2; }
+
+// Admin
+message SuspendUserRequest  { string user_id = 1; string reason = 2; }
+message SuspendUserResponse { User user = 1; }
+
+message ReactivateUserRequest  { string user_id = 1; }
+message ReactivateUserResponse { User user = 1; }
+
+message ListFlaggedUsersRequest {
+  int32 page      = 1;
+  int32 page_size = 2;
+}
+message ListFlaggedUsersResponse {
+  repeated User users = 1;
+  int32         total = 2;
+}

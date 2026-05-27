@@ -1,0 +1,38 @@
+# ── Environment / secrets ───────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Go build artifacts ──────────────────────────────────────────────
+**/bin/
+**/*.test
+**/*.out
+coverage.html
+coverage.out
+vendor/
+
+# ── sqlc generated (committed — do not ignore) ──────────────────────
+# **/internal/repo/*.sql.go  ← keep committed
+
+# ── Proto / buf generated (committed — do not ignore) ───────────────
+# **/gen/**/*.pb.go  ← keep committed
+
+# ── buf cache ───────────────────────────────────────────────────────
+.buf/
+
+# ── Envoy descriptor (binary — committed for docker-compose) ────────
+# combined.pb  ← keep as-is
+
+# ── IDE / editor ────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# ── Docker override (local tweaks only) ─────────────────────────────
+docker-compose.override.yml
+
+# ── Test databases / temp ───────────────────────────────────────────
+*.db
+*.sqlite

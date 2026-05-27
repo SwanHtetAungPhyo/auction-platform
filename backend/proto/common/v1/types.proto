@@ -1,0 +1,204 @@
+syntax = "proto3";
+
+package common.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "auction-service/gen/common/v1;commonv1";
+
+
+// ================================================================
+// COMMON TYPES — shared across all auction platform services
+//
+// Import as: import "common/v1/types.proto";
+//
+// Used by: auction, bidding, user, payment, notification, search
+// ================================================================
+
+
+// ================================================================
+// MONETARY
+// ================================================================
+
+// Money represents a monetary value in minor units (cents, pence, groszy).
+// Example: $25.99 USD = { amount_minor: 2599, currency: "USD" }
+// Example: 100.50 PLN = { amount_minor: 10050, currency: "PLN" }
+message Money {
+  // Amount in smallest currency unit. Always non-negative.
+  int64 amount_minor = 1 [(buf.validate.field).int64.gte = 0];
+
+  // ISO 4217 currency code (e.g. "USD", "EUR", "PLN", "GBP").
+  string currency = 2 [(buf.validate.field).string = {
+    min_len: 3,
+    max_len: 3,
+    pattern: "^[A-Z]{3}$"
+  }];
+}
+
+
+// ================================================================
+// PAGINATION
+// ================================================================
+
+// Cursor-based pagination request.
+// Preferred over offset pagination for large datasets.
+message PaginationRequest {
+  // Maximum items to return per page. Default 20, max 100.
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 1, lte: 100}];
+
+  // Opaque cursor from a previous PaginationResponse.
+  // Empty string = first page.
+  string page_token = 2;
+}
+
+// Pagination metadata returned with list responses.
+message PaginationResponse {
+  // Token for the next page. Empty = no more results.
+  string next_page_token = 1;
+
+  // Estimated total count of matching items.
+  // May be approximate for performance reasons on large tables.
+  // -1 if not available.
+  int64 total_count = 2;
+
+  // Whether more pages exist after this one.
+  bool has_more = 3;
+}
+
+
+// ================================================================
+// TIME
+// ================================================================
+
+// TimeRange for filtering queries by date window.
+message TimeRange {
+  // Inclusive start. If omitted, no lower bound.
+  google.protobuf.Timestamp start = 1;
+
+  // Inclusive end. If omitted, no upper bound.
+  google.protobuf.Timestamp end = 2;
+}
+
+
+// ================================================================
+// ADDRESS
+// ================================================================
+
+// Physical address used by user and payment services.
+message Address {
+  string line1       = 1 [(buf.validate.field).string.min_len = 1];
+  string line2       = 2;
+  string city        = 3 [(buf.validate.field).string.min_len = 1];
+  string state       = 4;
+  string postal_code = 5 [(buf.validate.field).string.min_len = 1];
+
+  // ISO 3166-1 alpha-2 country code (e.g. "US", "PL", "GB").
+  string country_code = 6 [(buf.validate.field).string = {
+    min_len: 2,
+    max_len: 2,
+    pattern: "^[A-Z]{2}$"
+  }];
+}
+
+
+// ================================================================
+// AUDIT
+// ================================================================
+
+// AuditMetadata tracks who created/updated every record.
+// Attached to all mutable domain objects.
+message AuditMetadata {
+  string created_by                      = 1;
+  google.protobuf.Timestamp created_at   = 2;
+  string updated_by                      = 3;
+  google.protobuf.Timestamp updated_at   = 4;
+}
+
+
+// ================================================================
+// ERROR HANDLING
+// ================================================================
+
+// ErrorDetail attached to gRPC Status for field-level validation errors.
+// Example: { field: "starting_price.amount_minor", description: "must be > 0" }
+message ErrorDetail {
+  // The field path that caused the error.
+  string field = 1;
+
+  // Human-readable error description.
+  string description = 2;
+}
+
+// ErrorResponse wraps multiple field errors into one response.
+// Useful for form validation where multiple fields can fail at once.
+message ErrorResponse {
+  // Top-level error message.
+  string message = 1;
+
+  // Per-field errors.
+  repeated ErrorDetail details = 2;
+
+  // Machine-readable error code for client-side handling.
+  string error_code = 3;
+}
+
+
+// ================================================================
+// SORTING
+// ================================================================
+
+// SortOrder for list endpoints.
+enum SortOrder {
+  SORT_ORDER_UNSPECIFIED = 0;
+  SORT_ORDER_ASC         = 1;
+  SORT_ORDER_DESC        = 2;
+}
+
+// Generic sort field specification.
+// Example: { field: "end_time", order: SORT_ORDER_ASC }
+message SortSpec {
+  string field     = 1;
+  SortOrder order  = 2;
+}
+
+
+// ================================================================
+// IDENTIFIERS
+// ================================================================
+
+// ResourceRef is a typed reference to any entity across services.
+// Used by notification and audit services to link back to source objects.
+// Example: { type: "auction", id: "550e8400-..." }
+message ResourceRef {
+  string type = 1;  // "auction", "bid", "user", "transaction"
+  string id   = 2;
+}
+
+
+// ================================================================
+// HEALTH CHECK (standard gRPC health protocol)
+// ================================================================
+
+// HealthCheckRequest per the gRPC health checking protocol.
+// https://github.com/grpc/grpc/blob/master/doc/health-checking.md
+message HealthCheckRequest {
+  // Service name to check. Empty = overall server health.
+  string service = 1;
+}
+
+message HealthCheckResponse {
+  enum ServingStatus {
+    UNKNOWN         = 0;
+    SERVING         = 1;
+    NOT_SERVING     = 2;
+    SERVICE_UNKNOWN = 3;
+  }
+  ServingStatus status = 1;
+}
+
+// Every service implements this.
+service HealthService {
+  rpc Check(HealthCheckRequest) returns (HealthCheckResponse);
+  rpc Watch(HealthCheckRequest) returns (stream HealthCheckResponse);
+}
