@@ -74,6 +74,118 @@ services:
       postgres-auction:
         condition: service_healthy
 
+  postgres-bidding:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: bidding
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_bidding_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bidding"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  bidding-service:
+    build: ./services/bidding-service
+    expose:
+      - "50054"   # gRPC — BiddingService RPCs
+    environment:
+      - MODE=dev
+      - BIDDING_SERVICE_PORT=50054
+      - BIDDING_DATABASE_DSN=postgres://postgres:postgres@postgres-bidding:5432/bidding?sslmode=disable
+    depends_on:
+      postgres-bidding:
+        condition: service_healthy
+
+  postgres-payment:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payment
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_payment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payment"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  payment-service:
+    build: ./services/payment-service
+    expose:
+      - "50055"   # gRPC — PaymentService RPCs
+    environment:
+      - MODE=dev
+      - PAYMENT_SERVICE_PORT=50055
+      - PAYMENT_DATABASE_DSN=postgres://postgres:postgres@postgres-payment:5432/payment?sslmode=disable
+    depends_on:
+      postgres-payment:
+        condition: service_healthy
+
+  postgres-notification:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: notification
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_notification_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notification"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  notification-service:
+    build: ./services/notification-service
+    expose:
+      - "50056"   # gRPC — NotificationService RPCs
+    environment:
+      - MODE=dev
+      - NOTIFICATION_SERVICE_PORT=50056
+      - NOTIFICATION_DATABASE_DSN=postgres://postgres:postgres@postgres-notification:5432/notification?sslmode=disable
+    depends_on:
+      postgres-notification:
+        condition: service_healthy
+
+  postgres-search:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: search
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_search_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d search"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  search-service:
+    build: ./services/search-service
+    expose:
+      - "50057"   # gRPC — SearchService RPCs
+    environment:
+      - MODE=dev
+      - SEARCH_SERVICE_PORT=50057
+      - SEARCH_DATABASE_DSN=postgres://postgres:postgres@postgres-search:5432/search?sslmode=disable
+    depends_on:
+      postgres-search:
+        condition: service_healthy
+
   hello-service:
     build: ./services/hello-service
     expose:
@@ -98,3 +210,7 @@ services:
 volumes:
   postgres_data:
   postgres_auction_data:
+  postgres_bidding_data:
+  postgres_payment_data:
+  postgres_notification_data:
+  postgres_search_data:
